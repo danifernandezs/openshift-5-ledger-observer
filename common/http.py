@@ -22,12 +22,19 @@ ERROR_BODY_MAX = 500
 
 
 class HttpError(RuntimeError):
-    """A request failed after exhausting its retries, or with a non-retryable status."""
+    """A request failed after exhausting its retries, or with a non-retryable status.
 
-    def __init__(self, url: str, status: int | None, body: str = "") -> None:
+    ``headers`` (lowercase names) is kept for the registry challenge flow (``www-authenticate`` on a 401);
+    request headers are never part of the error.
+    """
+
+    def __init__(
+        self, url: str, status: int | None, body: str = "", headers: Mapping[str, str] | None = None
+    ) -> None:
         self.url = url
         self.status = status
         self.body = body[:ERROR_BODY_MAX]
+        self.headers = dict(headers or {})
         super().__init__(
             f"HTTP {status} {url}: {self.body}"
             if status is not None
@@ -52,16 +59,17 @@ def _request(
                 return resp.read(), {k.lower(): v for k, v in resp.getheaders()}
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", "replace")
+            resp_headers = {k.lower(): v for k, v in e.headers.items()} if e.headers else {}
             # 4xx means the request itself is wrong (except 429, which is transient): do not retry.
             if 400 <= e.code < 500 and e.code != 429:
-                raise HttpError(url, e.code, body) from e
-            last = HttpError(url, e.code, body)
+                raise HttpError(url, e.code, body, resp_headers) from e
+            last = HttpError(url, e.code, body, resp_headers)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             last = HttpError(url, None, str(e))
         if attempt < retries:
             time.sleep(backoff**attempt)
     raise HttpError(
-        url, getattr(last, "status", None), getattr(last, "body", str(last))
+        url, getattr(last, "status", None), getattr(last, "body", str(last)), getattr(last, "headers", None)
     )
 
 
