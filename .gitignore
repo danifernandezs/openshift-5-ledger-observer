@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets: never in the repo
+*.pem
+*.key
+pull-secret*.json
+.env
+
+# Local clones of the ledger
+/ledger/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
