@@ -33,6 +33,7 @@ class KeyInfo:
     key_id: str  # last 16 hex of the fingerprint, uppercase
     user_id: str | None
     created_at: str | None  # key creation time from the key packet, ISO 8601 UTC
+    bits: int | None  # public key size as reported by gpg (e.g. 4096)
 
     @property
     def short_key_id(self) -> str:
@@ -86,12 +87,13 @@ def import_key(armored: bytes) -> KeyInfo:
         if code != 0:
             raise ToolError(f"gpg --import failed (exit {code}): {err.strip()[-300:]}")
         code, out, _ = _run(["--list-keys", "--with-colons"], home)
-    fingerprint = key_id = created = None
+    fingerprint = key_id = created = bits = None
     uid: str | None = None
     for line in out.splitlines():
-        # pub:-:4096:1:199E2F91FD431D51:1256212795:::-:::scSC::::::23::0:  (field 4 = key id, 5 = created)
+        # pub:-:4096:1:199E2F91FD431D51:1256212795:::-:::scSC::::::23::0:  (2 = bits, 4 = key id, 5 = created)
         if line.startswith("pub:"):
-            key_id, created = line.split(":")[4].upper(), line.split(":")[5]
+            fields = line.split(":")
+            bits, key_id, created = int(fields[2]), fields[4].upper(), fields[5]
         elif line.startswith("fpr:") and fingerprint is None:
             fingerprint = line.split(":")[9].upper()
         elif line.startswith("uid:") and uid is None:
@@ -104,6 +106,7 @@ def import_key(armored: bytes) -> KeyInfo:
         key_id=(key_id or fingerprint[-16:]).upper(),
         user_id=uid,
         created_at=created_at,
+        bits=bits,
     )
 
 
