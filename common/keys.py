@@ -154,6 +154,8 @@ def observe_release(
     carries no cosign signatures).
     """
     releases = graph.releases(channel, fetcher=fetcher)
+    if not releases and version is None:
+        raise ValueError(f"{channel}: the channel graph is empty (unknown channel?)")
     version = version or next(iter(releases))
     if version not in releases:
         raise ValueError(f"{channel}: version {version} not found in the channel graph")
@@ -203,9 +205,16 @@ def build_records(
             "algorithm": f"rsa-{rsa_bits(k1_pem)}",
             "public_key": k1_pem,
             "published_by": {
-                "documented_by": f"{SIGSTORE_DOCS}: every release image ships the ClusterImagePolicy that names this key",
-                "location": f"{ref} -> layer {manifests.layer.digest} -> {POLICY_FILE} -> .spec.policy.rootOfTrust.publicKey.keyData",
-                "obtained_by": "registry v2: manifest, release-manifests layer (digest verified), YAML parsed, base64 decoded",
+                "documented_by": (
+                    f"{SIGSTORE_DOCS}: every release image ships the ClusterImagePolicy that names this key"
+                ),
+                "location": (
+                    f"{ref} -> layer {manifests.layer.digest} -> {POLICY_FILE}"
+                    " -> .spec.policy.rootOfTrust.publicKey.keyData"
+                ),
+                "obtained_by": (
+                    "registry v2: manifest, release-manifests layer (digest verified), YAML parsed, base64 decoded"
+                ),
                 "discovered_by": f"file listed under release-manifests/ of {ref}",
             },
             "first_seen": {"at": now, "in": rel},
@@ -227,8 +236,13 @@ def build_records(
                 "algorithm": f"rsa-{rsa_bits(key.pem)}",
                 "public_key": key.pem,
                 "published_by": {
-                    "documented_by": "No published location known: only present in the Rekor bundle of each cosign signature",
-                    "location": f"{sig_ref} -> layers {key.layers} -> annotation {_BUNDLE_ANNOTATION} -> Payload.body -> spec.signature.publicKey.content",
+                    "documented_by": (
+                        "No published location known: only present in the Rekor bundle of each cosign signature"
+                    ),
+                    "location": (
+                        f"{sig_ref} -> layers {key.layers} -> annotation {_BUNDLE_ANNOTATION}"
+                        " -> Payload.body -> spec.signature.publicKey.content"
+                    ),
                     "obtained_by": "registry v2: .sig manifest, layer annotations, base64 decoded",
                     "discovered_by": f"public keys carried by the Rekor bundles of the cosign signatures of {ref}",
                 },
@@ -259,8 +273,12 @@ def build_records(
         "published_by": {
             "documented_by": f"Red Hat Customer Portal, Product Signing Keys ({GPG_KEY_PAGE})",
             "location": GPG_KEY_URL,
-            "obtained_by": "HTTP GET of the armored key file (redirects followed); identity read with gpg in a temporary keyring",
-            "discovered_by": f"key id inside {observed.signature1_url} -> short key id -> file name {info.short_key_id}.txt",
+            "obtained_by": (
+                "HTTP GET of the armored key file (redirects followed); identity read with gpg in a temporary keyring"
+            ),
+            "discovered_by": (
+                f"key id inside {observed.signature1_url} -> short key id -> file name {info.short_key_id}.txt"
+            ),
         },
         "first_seen": {"at": now, "in": f"gpg signature of {rel}"},
         "roles": roles or ["unknown"],

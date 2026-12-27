@@ -28,17 +28,13 @@ class HttpError(RuntimeError):
     request headers are never part of the error.
     """
 
-    def __init__(
-        self, url: str, status: int | None, body: str = "", headers: Mapping[str, str] | None = None
-    ) -> None:
+    def __init__(self, url: str, status: int | None, body: str = "", headers: Mapping[str, str] | None = None) -> None:
         self.url = url
         self.status = status
         self.body = body[:ERROR_BODY_MAX]
         self.headers = dict(headers or {})
         super().__init__(
-            f"HTTP {status} {url}: {self.body}"
-            if status is not None
-            else f"network error {url}: {self.body}"
+            f"HTTP {status} {url}: {self.body}" if status is not None else f"network error {url}: {self.body}"
         )
 
 
@@ -73,9 +69,7 @@ def _request(
     )
 
 
-def fetch_bytes(
-    url: str, headers: Mapping[str, str] | None = None, **kw: Any
-) -> tuple[bytes, dict[str, str]]:
+def fetch_bytes(url: str, headers: Mapping[str, str] | None = None, **kw: Any) -> tuple[bytes, dict[str, str]]:
     """GET. Returns (body, response headers in lowercase)."""
     return _request(url, "GET", headers, **_opts(kw))
 
@@ -86,9 +80,7 @@ def fetch_json(url: str, headers: Mapping[str, str] | None = None, **kw: Any) ->
     return json.loads(body.decode("utf-8"))
 
 
-def head(
-    url: str, headers: Mapping[str, str] | None = None, **kw: Any
-) -> dict[str, str]:
+def head(url: str, headers: Mapping[str, str] | None = None, **kw: Any) -> dict[str, str]:
     """HEAD. Returns response headers in lowercase (the JSON Accept default is dropped)."""
     hdrs = dict(headers or {})
     opts = _opts(kw)

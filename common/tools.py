@@ -100,7 +100,11 @@ def import_key(armored: bytes) -> KeyInfo:
             uid = line.split(":")[9]
     if not fingerprint or len(fingerprint) != 40:
         raise ToolError(f"could not read the key fingerprint from gpg output: {out.strip()[-200:]}")
-    created_at = datetime.fromtimestamp(int(created), tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if created and created.isdigit() else None
+    created_at = (
+        datetime.fromtimestamp(int(created), tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if created and created.isdigit()
+        else None
+    )
     return KeyInfo(
         fingerprint=fingerprint,
         key_id=(key_id or fingerprint[-16:]).upper(),

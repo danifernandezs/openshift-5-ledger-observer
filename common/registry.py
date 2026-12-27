@@ -58,8 +58,8 @@ class Manifest:
     @property
     def layers(self) -> list[Layer]:
         return [
-            Layer(digest=l["digest"], size=int(l.get("size", 0)), media_type=str(l.get("mediaType", "")))
-            for l in self.json.get("layers", [])
+            Layer(digest=layer["digest"], size=int(layer.get("size", 0)), media_type=str(layer.get("mediaType", "")))
+            for layer in self.json.get("layers", [])
         ]
 
 
@@ -187,7 +187,7 @@ def release_manifests(
     Layers are tried smallest first and never larger than ``max_layer_bytes``; each one is verified
     against its digest before being opened.
     """
-    candidates = sorted((l for l in image.layers if 0 < l.size <= max_layer_bytes), key=lambda l: l.size)
+    candidates = sorted((c for c in image.layers if 0 < c.size <= max_layer_bytes), key=lambda c: c.size)
     for layer in candidates:
         data = blob(host, repo, layer.digest, auth)
         try:

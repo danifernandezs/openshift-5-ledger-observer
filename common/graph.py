@@ -143,9 +143,7 @@ def parse(raw: Mapping[str, Any], channel: str, arch: str) -> Graph:
         nodes[v] = Node(version=v, digest=digest, channels=channels, errata=str(errata) if errata else None)
         nodes_list.append([v, digest])
 
-    edges = sorted(
-        f"{raw_nodes[a]['version']}->{raw_nodes[b]['version']}" for a, b in raw.get("edges") or [] if a != b
-    )
+    edges = sorted(f"{raw_nodes[a]['version']}->{raw_nodes[b]['version']}" for a, b in raw.get("edges") or [] if a != b)
     cond: list[dict[str, Any]] = []
     for c in raw.get("conditionalEdges") or []:
         inner = sorted(c.get("edges") or [], key=lambda e: (version_key(str(e["from"])), version_key(str(e["to"]))))
