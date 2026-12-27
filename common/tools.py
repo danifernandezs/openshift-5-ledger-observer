@@ -6,6 +6,7 @@ and in ``--batch`` mode so nothing can prompt. Missing tools are reported, not f
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -133,6 +134,97 @@ def signature_packets(data: bytes) -> SignaturePackets:
     return SignaturePackets(key_id=keyid.group(1), created_at=ts.strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
+# ----------------------------------------------------------------------------------------------
+# cosign
+# --------------------------------------------------------------------------------------------
+
+COSIGN_TIMEOUT = 180
+_PGP_KEYID_RE = re.compile(r"using \w+ key ([0-9A-F]{16})")
+
+
+@dataclass(frozen=True)
+class CosignResult:
+    """Outcome of `cosign verify --key <pub> --rekor-threshold=0 <image>@sha256:...` (offline verification)."""
+
+    ok: bool
+    verified: int  # number of signatures that verified with the key
+    references: list[str]  # docker-reference of each verified signature (by digest and by tag)
+    error: str | None
+
+
+@dataclass(frozen=True)
+class GpgResult:
+    """Outcome of `gpg --decrypt` of an OpenPGP signed message with the signer's public key imported."""
+
+    ok: bool
+    key_id: str | None  # key the tool reports as the signer
+    content: bytes  # the signed payload (e.g. the atomic container signature JSON)
+    error: str | None
+
+
+def cosign_version() -> str | None:
+    exe = shutil.which("cosign")
+    if not exe:
+        return None
+    out = subprocess.run([exe, "version"], capture_output=True, text=True, check=False, timeout=30).stdout
+    m = re.search(r"GitVersion:\s*(\S+)", out)
+    return m.group(1) if m else (out.strip().splitlines()[0] if out.strip() else "unknown")
+
+
+def cosign_verify(image_ref: str, public_key_pem: str, extra_args: list[str] | None = None) -> CosignResult:
+    """Verify offline every cosign signature of ``image_ref`` (a `repo@sha256:...` reference) with one key."""
+    exe = shutil.which("cosign")
+    if not exe:
+        return CosignResult(ok=False, verified=0, references=[], error="cosign is not installed")
+    with tempfile.NamedTemporaryFile("w", suffix=".pub", delete=False) as fh:
+        fh.write(public_key_pem.strip() + "\n")
+        key_path = fh.name
+    try:
+        os.chmod(key_path, 0o600)
+        proc = subprocess.run(
+            [exe, "verify", "--key", key_path, "--rekor-threshold=0", *(extra_args or []), image_ref],
+            capture_output=True,
+            text=True,
+            timeout=COSIGN_TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return CosignResult(False, 0, [], f"cosign timed out after {COSIGN_TIMEOUT}s")
+    finally:
+        Path(key_path).unlink(missing_ok=True)
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [""]
+        return CosignResult(False, 0, [], f"cosign exit {proc.returncode}: {tail[0]}")
+    try:
+        entries = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        entries = []
+    entries = entries if isinstance(entries, list) else [entries]
+    refs = [str(e.get("critical", {}).get("identity", {}).get("docker-reference", "")) for e in entries]
+    return CosignResult(True, len(entries), refs, None)
+
+
+def gpg_decrypt(message: bytes, public_key_armored: bytes) -> GpgResult:
+    """Decrypt a signed message after importing the signer's public key into a throwaway keyring."""
+    with _gnupg_home() as home:
+        code, _, err = _run(["--import"], home, public_key_armored)
+        if code != 0:
+            return GpgResult(False, None, b"", f"gpg --import failed (exit {code}): {err.strip()[-200:]}")
+        with tempfile.NamedTemporaryFile(delete=False) as fh:
+            fh.write(message)
+            path = fh.name
+        try:
+            code, out, err = _run(["--decrypt", path], home)
+        finally:
+            Path(path).unlink(missing_ok=True)
+    good = "Good signature" in err
+    m = _PGP_KEYID_RE.search(err)
+    if code != 0 or not good:
+        reason = "BAD signature" if "BAD signature" in err else (err.strip().splitlines() or [f"exit {code}"])[-1]
+        return GpgResult(False, m.group(1) if m else None, b"", reason.removeprefix("gpg: "))
+    return GpgResult(True, m.group(1) if m else None, out.encode("utf-8"), None)
+
+
 def version_info() -> dict[str, str | None]:
     """Versions of every tool the observer may call, for the cycle record."""
-    return {"gpg": gpg_version()}
+    return {"gpg": gpg_version(), "cosign": cosign_version()}
