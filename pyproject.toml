@@ -1,0 +1,14 @@
+# Development tooling configuration. Runtime dependencies live in requirements.txt.
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+include = ["common", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["common"]
