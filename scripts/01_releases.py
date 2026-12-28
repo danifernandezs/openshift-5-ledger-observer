@@ -30,6 +30,14 @@ def main(argv: list[str] | None = None) -> int:
         "--arch", action="append", choices=list(releases.SIGNED_ARCHS), help="architecture (repeatable; default: all)"
     )
     parser.add_argument("--pull-secret", type=Path, help="pull secret file (only needed for private repositories)")
+    parser.add_argument(
+        "--all-versions",
+        action="store_true",
+        help=(
+            "record every version of the channel graph, not only the channel's minor "
+            "(e.g. the 4.22.x nodes of fast-5.0)"
+        ),
+    )
     parser.add_argument("--dry-run", action="store_true", help="print a summary per record; write nothing")
     args = parser.parse_args(argv)
     channels = args.channel or ["stable-5.0"]
@@ -43,6 +51,15 @@ def main(argv: list[str] | None = None) -> int:
                 if args.version not in versions:
                     raise ValueError(f"{channel}: version {args.version} not found in the channel graph")
                 versions = {args.version: versions[args.version]}
+            if not args.all_versions:
+                minor = graph.minor(channel)
+                before = len(versions)
+                in_minor = [v for v in versions if v.split("-")[0].startswith(minor + ".")]
+                versions = {v: versions[v] for v in in_minor}
+                print(
+                    f"{channel}: skipping {before - len(versions)} versions outside minor {minor} "
+                    "(use --all-versions to record them)"
+                )
             print(f"{channel}: {len(versions)} versions, architectures {', '.join(archs)}")
             for version, release in versions.items():
                 for arch in archs:
