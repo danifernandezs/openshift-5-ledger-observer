@@ -17,7 +17,11 @@
 #   OBSERVER_VERSION        version recorded in the cycle                     (default: unknown)
 #   GIT_USER_NAME/EMAIL     commit identity                                   (default: observer)
 #   SKIP_PUSH=1             commit without pushing                            (default: push)
-#   GITHUB_TOKEN            token used for the HTTPS push                     (optional; see scripts/00_app_token.py)
+#   GITHUB_TOKEN            token used for the HTTPS push                     (optional; overrides the App)
+#   GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID, GITHUB_APP_PRIVATE_KEY_FILE
+#                           GitHub App: a one-hour installation token is obtained per run and the
+#                           commit identity becomes the App's bot (name + noreply email)  (optional)
+#   SSH_SIGNING_KEY_FILE    private key to sign commits (optional; publish its public key)
 set -euo pipefail
 
 LEDGER="${LEDGER:-/ledger}"
@@ -31,6 +35,17 @@ SKIP_PUSH="${SKIP_PUSH:-0}"
 cd "$(dirname "$0")"
 mkdir -p "$LOG_DIR" "$LEDGER"
 
+# --- GitHub App (optional): one-hour installation token and the bot's commit identity, kept in memory only ---
+if [ -z "${GITHUB_TOKEN:-}" ] && [ -n "${GITHUB_APP_ID:-}" ]; then
+  GITHUB_TOKEN="$("$PYTHON" scripts/00_app_token.py)"
+  export GITHUB_TOKEN
+  if [ -z "${GIT_USER_NAME:-}" ] || [ -z "${GIT_USER_EMAIL:-}" ]; then
+    identity="$("$PYTHON" scripts/00_app_token.py --identity)"
+    GIT_USER_NAME="$(printf '%s\n' "$identity" | sed -n 1p)"
+    GIT_USER_EMAIL="$(printf '%s\n' "$identity" | sed -n 2p)"
+  fi
+fi
+
 # --- ledger: clone when the mounted directory is not a repository, otherwise fast-forward ---
 if [ ! -d "$LEDGER/.git" ]; then
   [ -n "${LEDGER_GIT_URL:-}" ] || { echo "error: $LEDGER is not a git repository and LEDGER_GIT_URL is not set" >&2; exit 2; }
@@ -39,6 +54,11 @@ fi
 git -C "$LEDGER" pull --ff-only --quiet || true
 git -C "$LEDGER" config user.name "${GIT_USER_NAME:-openshift-5-ledger-observer}"
 git -C "$LEDGER" config user.email "${GIT_USER_EMAIL:-observer@localhost}"
+if [ -n "${SSH_SIGNING_KEY_FILE:-}" ]; then
+  git -C "$LEDGER" config gpg.format ssh
+  git -C "$LEDGER" config user.signingkey "$SSH_SIGNING_KEY_FILE"
+  git -C "$LEDGER" config commit.gpgsign true
+fi
 
 # --- arguments shared by the steps ---
 channel_args=(); for c in $CHANNELS; do channel_args+=(--channel "$c"); done
