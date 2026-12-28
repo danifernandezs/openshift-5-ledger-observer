@@ -93,7 +93,7 @@ def build_record(observed: ObservedImage, version: str, arch: str, now: str) -> 
         },
         "release_metadata": {
             "previous": [str(v) for v in meta.get("previous", [])],
-            "errata_url": (meta.get("metadata") or {}).get("url"),
+            **({"errata_url": str(meta["metadata"]["url"])} if (meta.get("metadata") or {}).get("url") else {}),
         },
         "source": {
             "documented_by": f"{GRAPH_DOCS}: node payload {graph.RELEASE_REPO}@{observed.image.digest}",
