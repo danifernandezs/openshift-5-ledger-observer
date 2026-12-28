@@ -5,7 +5,7 @@ Observes the release image (ClusterImagePolicy, cosign signature bundles, GPG si
 key record per key with its provenance, validates each record against schema/key.schema.json and writes
 it. Existing files are never rewritten: identical content is a no-op, different content is an error.
 
-    python scripts/03_keys.py --ledger /path/to/ledger [--channel stable-5.0] [--arch amd64]
+    python scripts/02_keys.py --ledger /path/to/ledger [--channel stable-5.0] [--arch amd64]
                               [--version 5.0.6] [--pull-secret pull-secret.json] [--dry-run]
 """
 
