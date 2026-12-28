@@ -16,6 +16,7 @@ even when the content is identical (verified 2026-12-27).
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import re
@@ -176,6 +177,29 @@ def channels(fetcher: Callable[[str], Any] = http.fetch_json) -> list[str]:
     items = fetcher(CHANNELS_URL)
     names = [str(i["name"])[: -len(".yaml")] for i in items if str(i.get("name", "")).endswith(".yaml")]
     return sorted(names, key=lambda c: (version_key(minor(c) + ".0"), c))
+
+
+def resolve(patterns: list[str], fetcher: Callable[[str], Any] = http.fetch_json) -> tuple[list[str], list[str]]:
+    """Expand channel patterns against the channel list.
+
+    A pattern containing ``*`` (e.g. ``stable-5.*``) is replaced by every matching channel, in version
+    order; a pattern without ``*`` is kept as is. Returns (resolved, unmatched): a pattern that matches
+    nothing is not an error (``eus-5.*`` today) so that a channel appearing later is picked up without
+    touching the configuration.
+    """
+    known = channels(fetcher)
+    resolved: list[str] = []
+    unmatched: list[str] = []
+    for pattern in patterns:
+        if "*" in pattern:
+            matches = [c for c in known if fnmatch.fnmatchcase(c, pattern)]
+            if matches:
+                resolved.extend(m for m in matches if m not in resolved)
+            else:
+                unmatched.append(pattern)
+        elif pattern not in resolved:
+            resolved.append(pattern)
+    return resolved, unmatched
 
 
 @dataclass(frozen=True)

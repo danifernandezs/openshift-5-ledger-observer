@@ -10,7 +10,8 @@
 # Environment:
 #   LEDGER                  working directory holding the ledger clone       (default /ledger)
 #   LEDGER_GIT_URL          SSH/HTTPS URL used to clone when LEDGER is empty  (optional)
-#   CHANNELS                space-separated channels to observe               (default stable-5.0)
+#   CHANNELS                space-separated channels or patterns (glob, resolved against the
+#                           official channel list on every run)                (default "stable-5.* eus-5.*")
 #   ARCHS                   space-separated architectures to observe          (default amd64 arm64 s390x ppc64le)
 #   PULL_SECRET_FILE        mounted pull secret file                          (optional)
 #   LOG_DIR                 where the step logs go                            (default /tmp/observer-logs)
@@ -25,7 +26,7 @@
 set -euo pipefail
 
 LEDGER="${LEDGER:-/ledger}"
-CHANNELS="${CHANNELS:-stable-5.0}"
+CHANNELS="${CHANNELS:-stable-5.* eus-5.*}"
 ARCHS="${ARCHS:-amd64 arm64 s390x ppc64le}"
 LOG_DIR="${LOG_DIR:-/tmp/observer-logs}"
 OBSERVER_VERSION="${OBSERVER_VERSION:-unknown}"
@@ -60,8 +61,10 @@ if [ -n "${SSH_SIGNING_KEY_FILE:-}" ]; then
   git -C "$LEDGER" config commit.gpgsign true
 fi
 
-# --- arguments shared by the steps ---
-channel_args=(); for c in $CHANNELS; do channel_args+=(--channel "$c"); done
+# --- channels: patterns are resolved against the official list on every run ---
+resolved="$("$PYTHON" scripts/00_channels.py $CHANNELS)" || { echo "error: could not resolve channels: $CHANNELS" >&2; exit 2; }
+echo "channels: $resolved"
+channel_args=(); for c in $resolved; do channel_args+=(--channel "$c"); done
 arch_args=(); for a in $ARCHS; do arch_args+=(--arch "$a"); done
 pull_args=(); [ -n "${PULL_SECRET_FILE:-}" ] && pull_args=(--pull-secret "$PULL_SECRET_FILE")
 ledger_args=(--ledger "$LEDGER")
@@ -78,9 +81,9 @@ step() {  # step <name> <args...>
     echo "FAIL $name: $(grep -m1 '^error:' "$LOG_DIR/$name.log" || tail -n 1 "$LOG_DIR/$name.log")"
   fi
 }
-first_channel="${CHANNELS%% *}"
+newest_channel="$(printf '%s\n' "$resolved" | tr ' ' '\n' | tail -n 1)"
 step 01_releases   "${ledger_args[@]}" "${channel_args[@]}" "${arch_args[@]}" "${pull_args[@]}"
-step 02_keys       "${ledger_args[@]}" --channel "$first_channel" "${pull_args[@]}"   # keys are not per release
+step 02_keys       "${ledger_args[@]}" --channel "$newest_channel" "${pull_args[@]}"  # keys are global: newest channel
 step 03_signatures "${ledger_args[@]}" "${pull_args[@]}"
 step 04_cycle      "${ledger_args[@]}" --started-at "$started_at" --log-dir "$LOG_DIR" \
                    --observer-version "$OBSERVER_VERSION" "${channel_args[@]}" "${arch_args[@]}"

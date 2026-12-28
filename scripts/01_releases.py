@@ -47,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         for channel in channels:
             versions = releases.discover(channel)
+            if not versions:
+                raise ValueError(f"{channel}: unknown channel (empty graph)")
             if args.version:
                 if args.version not in versions:
                     raise ValueError(f"{channel}: version {args.version} not found in the channel graph")

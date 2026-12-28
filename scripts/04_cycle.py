@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common import cycle, http, ledger  # noqa: E402
+from common import cycle, graph, http, ledger  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -44,6 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     archs = tuple(args.arch) if args.arch else ("amd64", "arm64", "s390x", "ppc64le")
 
     try:
+        for channel in channels:
+            if not graph.releases(channel):
+                raise ValueError(f"{channel}: unknown channel (empty graph)")
         path, record = cycle.build(
             args.ledger, args.started_at, ledger.now_iso(), args.observer_version, channels, archs, args.log_dir
         )
