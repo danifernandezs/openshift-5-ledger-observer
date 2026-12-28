@@ -198,6 +198,7 @@ def build(
             observed.sig_manifest_raw, ref.sig_tag, "application/vnd.oci.image.manifest.v1+json", now
         )
         artifacts[manifest_path] = manifest_record
+        by_id: dict[str, dict[str, Any]] = {}
         for index, layer in enumerate(observed.sig_manifest.get("layers") or []):
             annotations = layer.get("annotations") or {}
             signature_b64 = annotations.get(_SIGNATURE_ANNOTATION)
@@ -215,41 +216,45 @@ def build(
                 raise ledger.LedgerError(
                     f"{ref.sig_tag} layer {index}: key {fingerprint} is not in the ledger (run 02_keys first)"
                 )
+            signature_id = ledger.digest_of(base64.b64decode(signature_b64))
+            if signature_id in by_id:
+                # The same signature listed again (upstream duplicates layers): keep every layer index.
+                by_id[signature_id]["source"]["layers"].append(index)
+                continue
             blob_path, blob_record = artifact_record(
                 observed.payload_blobs[index], f"{ref.sig_tag} layer {index}", "application/json", now
             )
             artifacts[blob_path] = blob_record
-            signature_id = ledger.digest_of(base64.b64decode(signature_b64))
-            records.append(
-                {
-                    "schema": "ledger.signature/v0",
-                    "id": signature_id,
-                    "kind": "cosign",
-                    "created_at": _iso(int(rekor["integratedTime"])),
-                    "subject": _subject(payload, ref),
-                    "key": fingerprint,
-                    "source": {
-                        "type": "oci-tag",
-                        "location": ref.sig_tag,
-                        "layer": index,
-                        "documented_by": (
-                            f"{SIGSTORE_DOCS}: cosign signatures live in the "
-                            "`sha256-<digest>.sig` tag of the signed repository"
-                        ),
-                        "obtained_by": "registry v2: .sig manifest and layer blob (digests verified)",
-                        "first_seen_at": now,
-                        "artifact": _artifact_ref(observed.sig_manifest_raw),
-                        "payload_artifact": _artifact_ref(observed.payload_blobs[index]),
-                    },
-                    "transparency": {
-                        "log_id": "sha256:" + str(rekor["logID"]),
-                        "log_index": int(rekor["logIndex"]),
-                        "integrated_at": _iso(int(rekor["integratedTime"])),
-                        "public": False,
-                    },
-                    "first_check": _cosign_check(ref, key),
-                }
-            )
+            by_id[signature_id] = {
+                "schema": "ledger.signature/v0",
+                "id": signature_id,
+                "kind": "cosign",
+                "created_at": _iso(int(rekor["integratedTime"])),
+                "subject": _subject(payload, ref),
+                "key": fingerprint,
+                "source": {
+                    "type": "oci-tag",
+                    "location": ref.sig_tag,
+                    "layer": index,
+                    "layers": [index],
+                    "documented_by": (
+                        f"{SIGSTORE_DOCS}: cosign signatures live in the "
+                        "`sha256-<digest>.sig` tag of the signed repository"
+                    ),
+                    "obtained_by": "registry v2: .sig manifest and layer blob (digests verified)",
+                    "first_seen_at": now,
+                    "artifact": _artifact_ref(observed.sig_manifest_raw),
+                    "payload_artifact": _artifact_ref(observed.payload_blobs[index]),
+                },
+                "transparency": {
+                    "log_id": "sha256:" + str(rekor["logID"]),
+                    "log_index": int(rekor["logIndex"]),
+                    "integrated_at": _iso(int(rekor["integratedTime"])),
+                    "public": False,
+                },
+                "first_check": _cosign_check(ref, key),
+            }
+        records.extend(by_id.values())
 
     if observed.signature1_raw is not None:
         packets = tools.signature_packets(observed.signature1_raw)
