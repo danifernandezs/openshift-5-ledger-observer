@@ -68,15 +68,28 @@ def installation_token() -> str:
     return str(token)
 
 
+def bot_identity(slug: str) -> tuple[str, str]:
+    """(name, email) GitHub attributes to commits pushed with the App.
+
+    The noreply address is `<bot user id>+<slug>[bot]@users.noreply.github.com`, where the numeric
+    prefix is the id of the App's bot *user* (not the App id); with any other address GitHub leaves the
+    commit unattributed.
+    """
+    bot = http.fetch_json(f"{GITHUB_API_URL}/users/{slug}%5Bbot%5D")
+    user_id = bot.get("id")
+    if not user_id:
+        raise RuntimeError(f"GitHub returned no user id for {slug}[bot]")
+    return f"{slug}[bot]", f"{user_id}+{slug}[bot]@users.noreply.github.com"
+
+
 def identity() -> tuple[str, str]:
-    """(name, email) GitHub attributes to commits pushed with the App: `<slug>[bot]` and its noreply address."""
     app_id = _env("GITHUB_APP_ID")
     key_path = Path(_env("GITHUB_APP_PRIVATE_KEY_FILE"))
     app = http.fetch_json(f"{GITHUB_API_URL}/app", _auth_headers(app_id, key_path))
     slug = str(app.get("slug") or "")
     if not slug:
         raise RuntimeError("GitHub returned no slug for the App")
-    return f"{slug}[bot]", f"{app_id}+{slug}[bot]@users.noreply.github.com"
+    return bot_identity(slug)
 
 
 def main(argv: list[str] | None = None) -> int:
