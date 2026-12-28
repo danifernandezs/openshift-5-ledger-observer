@@ -1,3 +1,6 @@
 # Direct dependencies, pinned. Install with: pip install -r requirements.txt
 PyYAML==6.0.5        # parse YAML files shipped inside release images
 jsonschema==4.26.0   # validate generated files against the JSON schemas before writing them
+# GitHub App authentication: sign the short-lived JWT (RS256) exchanged for a one-hour installation token.
+PyJWT==2.15.1
+cryptography==51.0.1

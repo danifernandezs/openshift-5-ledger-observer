@@ -45,11 +45,12 @@ def _request(
     timeout: int,
     retries: int,
     backoff: float,
+    data: bytes | None = None,
 ) -> tuple[bytes, dict[str, str]]:
     hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json", **(headers or {})}
     last: Exception | None = None
     for attempt in range(1, retries + 1):
-        req = urllib.request.Request(url, method=method, headers=hdrs)
+        req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read(), {k.lower(): v for k, v in resp.getheaders()}
@@ -78,6 +79,13 @@ def fetch_json(url: str, headers: Mapping[str, str] | None = None, **kw: Any) ->
     """GET and decode JSON."""
     body, _ = fetch_bytes(url, headers, **kw)
     return json.loads(body.decode("utf-8"))
+
+
+def post_json(url: str, body: Any = None, headers: Mapping[str, str] | None = None, **kw: Any) -> Any:
+    """POST a JSON body and decode the JSON response."""
+    hdrs = {**(headers or {}), "Content-Type": "application/json"}
+    raw, _ = _request(url, "POST", hdrs, data=json.dumps(body or {}).encode(), **_opts(kw))
+    return json.loads(raw.decode("utf-8"))
 
 
 def head(url: str, headers: Mapping[str, str] | None = None, **kw: Any) -> dict[str, str]:
