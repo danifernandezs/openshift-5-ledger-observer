@@ -219,10 +219,14 @@ def gpg_decrypt(message: bytes, public_key_armored: bytes) -> GpgResult:
             Path(path).unlink(missing_ok=True)
     good = "Good signature" in err
     m = _PGP_KEYID_RE.search(err)
-    if code != 0 or not good:
-        reason = "BAD signature" if "BAD signature" in err else (err.strip().splitlines() or [f"exit {code}"])[-1]
-        return GpgResult(False, m.group(1) if m else None, b"", reason.removeprefix("gpg: "))
-    return GpgResult(True, m.group(1) if m else None, out.encode("utf-8"), None)
+    reason = "BAD signature" if "BAD signature" in err else (err.strip().splitlines() or [f"exit {code}"])[-1]
+    # The content is returned even when the signature does not verify: the caller records the fact.
+    return GpgResult(
+        bool(code == 0 and good),
+        m.group(1) if m else None,
+        out.encode("utf-8"),
+        None if good else reason.removeprefix("gpg: "),
+    )
 
 
 def version_info() -> dict[str, str | None]:

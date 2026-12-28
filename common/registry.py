@@ -140,12 +140,18 @@ def auth_headers(host: str, repo: str, pull_secret: Mapping[str, Any] | None = N
 
 def manifest(host: str, repo: str, ref: str, auth: Mapping[str, str]) -> Manifest:
     """GET the manifest for a digest or a tag. ``ref`` may be `sha256:...` or a tag name."""
+    return manifest_raw(host, repo, ref, auth)[1]
+
+
+def manifest_raw(host: str, repo: str, ref: str, auth: Mapping[str, str]) -> tuple[bytes, Manifest]:
+    """GET the manifest and return (bytes exactly as served, parsed Manifest)."""
     headers = {**auth, "Accept": MANIFEST_ACCEPT}
     body, h = http.fetch_bytes(f"https://{host}/v2/{repo}/manifests/{ref}", headers)
     digest = h.get("docker-content-digest") or ref
     if not _DIGEST_RE.match(digest):
         raise ValueError(f"{host}/{repo}@{ref}: registry did not report a valid digest ({digest!r})")
-    return Manifest(digest=digest, media_type=h.get("content-type", ""), json=json.loads(body.decode("utf-8")))
+    parsed = Manifest(digest=digest, media_type=h.get("content-type", ""), json=json.loads(body.decode("utf-8")))
+    return body, parsed
 
 
 def blob(host: str, repo: str, digest: str, auth: Mapping[str, str]) -> bytes:
