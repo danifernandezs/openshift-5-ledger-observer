@@ -75,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
             records, artifacts = signatures.build(ref, observed, keys_index, ledger.now_iso())
             label = f"{ref.version}/{ref.suffix}"
             for artifact_path, artifact in artifacts.items():
+                ledger.validate(artifact, args.ledger, "artifact")
                 if (args.ledger / artifact_path).exists():
                     unchanged += 1
                     continue

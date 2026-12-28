@@ -94,6 +94,7 @@ def artifact_record(raw: bytes, source: str, content_type: str, now: str) -> tup
     """(path, record) of the envelope keeping ``raw`` byte for byte; the path derives from the raw hash."""
     digest = ledger.digest_of(raw)
     record = {
+        "schema": "ledger.artifact/v0",
         "sha256": digest,
         "source": source,
         "content_type": content_type,
